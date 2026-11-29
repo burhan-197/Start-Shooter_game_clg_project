@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Starfall Shooter</string>
+    <string name="tagline">Hold the line. Chain the kills.</string>
+</resources>

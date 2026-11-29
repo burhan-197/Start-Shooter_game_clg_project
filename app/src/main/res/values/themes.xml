@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Main app theme: dark, no action bar, full-screen window. -->
+    <style name="Theme.Starfall" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowBackground">#04060D</item>
+        <item name="android:statusBarColor">#04060D</item>
+        <item name="android:navigationBarColor">#04060D</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+
+    <!-- Splash uses the same look; the layout draws the logo itself. -->
+    <style name="Theme.Starfall.Splash" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowBackground">#04060D</item>
+        <item name="android:statusBarColor">#04060D</item>
+        <item name="android:navigationBarColor">#04060D</item>
+    </style>
+
+</resources>
