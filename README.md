@@ -1,48 +1,56 @@
-# Starfall Shooter — Android App
+# Starfall Shooter - Android app
 
-The Starfall Shooter game as a native Android app. The game itself is
-HTML/CSS/JavaScript and ships **inside** the APK (in `assets/`), so the
-app needs **no server, no deployment, and no internet** — it runs fully
-offline. The Java/XML side is a thin shell around it.
+My space shooter game as an Android app. The game itself is HTML, CSS
+and JavaScript, and it is packed inside the APK in the assets folder,
+so the app works fully offline. No server, nothing to deploy.
+The Java part is just a small shell around the game.
 
-## Run it
+## How to run it
 
-1. Open this folder (`StarfallShooter`) in **Android Studio**.
-2. Let Gradle sync finish (first sync downloads Gradle + the Android
-   Gradle Plugin — that is the only step that needs internet).
-3. Press **Run ▶** with an emulator or a connected phone.
+1. Open this folder (StarfallShooter) in Android Studio.
+2. Wait for Gradle sync to finish. The first sync downloads Gradle,
+   that is the only step that needs internet.
+3. Press Run with an emulator or a connected phone.
 
-That's all. No backend to start, no address to configure.
+## What is where
 
-## How it is put together
+- SplashActivity.java + activity_splash.xml
+  Shows the ship and title for about a second, then opens the game.
 
-| Part | Where | What it does |
-| --- | --- | --- |
-| Splash screen | `SplashActivity.java` + `res/layout/activity_splash.xml` | Shows the ship logo and title for ~1.2 s, then opens the game and finishes itself. |
-| Game screen | `MainActivity.java` + `res/layout/activity_main.xml` | One full-screen `WebView`. Keeps the screen awake, hides the system bars (immersive mode), and forwards `onPause`/`onResume` so the game pauses when the app is backgrounded. |
-| The game | `app/src/main/assets/starfall/` | `index.html`, `style.css`, `game.js`, `sprites/`, `fonts/` — loaded with `file:///android_asset/starfall/index.html`. |
-| Manifest | `app/src/main/AndroidManifest.xml` | Splash is the launcher activity; the game activity is portrait-locked. No permissions are requested — the app is fully offline. |
+- MainActivity.java + activity_main.xml
+  One full-screen WebView with the game in it. Keeps the screen on,
+  hides the system bars, and pauses the game when the app goes to
+  the background.
 
-WebView settings that matter (in `MainActivity`):
+- app/src/main/assets/starfall/
+  The game itself: index.html, style.css, game.js, sprites/, fonts/.
+  Loaded with file:///android_asset/starfall/index.html
 
-- `setJavaScriptEnabled(true)` — the game itself.
-- `setDomStorageEnabled(true)` — the game keeps its best score and
-  settings in `localStorage`; without this they would not persist.
-- `setMediaPlaybackRequiresUserGesture(false)` — the game's WebAudio
-  sound works from the first frame.
+- AndroidManifest.xml
+  Splash screen is the launcher. Game is locked to portrait.
+  The app asks for no permissions at all.
 
-## Offline fonts
+WebView settings that matter (in MainActivity):
+- JavaScript on, obviously, the game is JavaScript.
+- DOM storage on, so localStorage works. The game saves its best
+  score, salvage, ships and upgrades there.
+- Media playback without user gesture, so the sound works.
+- Wide viewport on + load with overview mode, so the page fits the
+  screen width exactly and cant be dragged sideways.
 
-The web version loads Orbitron + Rajdhani from Google Fonts. Inside the
-app they are bundled instead (`assets/starfall/fonts/*.woff2`, declared
-with `@font-face` at the top of the bundled `style.css`), so the game
-looks identical with the phone in airplane mode.
+## Fonts
 
-## Notes
+On the web the game loads Orbitron and Rajdhani from Google Fonts.
+In the app the font files are bundled in assets/starfall/fonts/
+and declared at the top of style.css with @font-face, so it looks
+the same offline.
 
-- Package: `com.burhan.starfall` · minSdk 24 (Android 7) · targetSdk 34.
-- No third-party libraries — the shell is plain Android framework.
-- To update the game, replace the files in `assets/starfall/` with the
-  newer web build (keep the bundled-fonts header in `style.css` and the
-  plain `style.css` / `game.js` references in `index.html` — asset URLs
-  must not carry `?v=` query strings).
+## Updating the game
+
+Copy the newer web build into assets/starfall/. Two things to keep:
+the @font-face block at the top of the bundled style.css, and no
+query strings on the css/js links in index.html.
+
+Package name: com.burhan.starfall
+minSdk 24 (Android 7), targetSdk 34
+No third-party libraries, plain Android framework only.

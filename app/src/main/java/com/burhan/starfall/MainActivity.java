@@ -10,17 +10,9 @@ import android.webkit.WebViewClient;
 
 import android.app.Activity;
 
-/**
- * Starfall Shooter — the whole game (HTML/CSS/JS) ships inside the APK
- * under assets/starfall/ and runs in this single full-screen WebView.
- *
- * No server, no deployment, no internet: the WebView loads the game
- * straight from the app's own assets with file:///android_asset/.
- * All game logic stays in JavaScript; this class is only the shell —
- * it sets up the screen, switches on the WebView features the game
- * needs, and forwards the activity lifecycle so the game pauses
- * when the app is backgrounded.
- */
+// MainActivity - just a shell. The game (HTML/CSS/JS) is in assets/starfall/
+// and runs in one full-screen WebView. No internet needed, it loads from
+// the APK itself. This class sets up the screen and the WebView settings.
 public class MainActivity extends Activity {
 
     private WebView webView;
@@ -42,10 +34,18 @@ public class MainActivity extends Activity {
         settings.setDomStorageEnabled(true);   // localStorage: best score + settings persist
         settings.setDatabaseEnabled(true);
         settings.setMediaPlaybackRequiresUserGesture(false); // game audio (WebAudio)
-        settings.setLoadWithOverviewMode(false);
-        settings.setUseWideViewPort(false);
+        // Honour the page's viewport (width=device-width) and fit it to
+        // the screen exactly. With the wide viewport off, WebView lays
+        // the page out at its own wider default width and the menu can
+        // be dragged sideways and looks zoomed.
+        settings.setUseWideViewPort(true);
+        settings.setLoadWithOverviewMode(true);
+        settings.setSupportZoom(false); // no pinch / double-tap zoom
+        settings.setBuiltInZoomControls(false);
+        settings.setTextZoom(100); // system font-size setting must not stretch the layout
         webView.setVerticalScrollBarEnabled(false);
         webView.setHorizontalScrollBarEnabled(false);
+        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         webView.setBackgroundColor(0xFF04060D); // matches the game's space backdrop
 
         // Keep every navigation inside the WebView (the game has no

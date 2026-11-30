@@ -7,11 +7,8 @@ import android.os.Looper;
 
 import android.app.Activity;
 
-/**
- * Splash screen: shows the game's logo and name for a moment,
- * then opens the game (MainActivity) and finishes itself so the
- * Back button never returns here.
- */
+// Splash screen - shows the logo for a bit, then opens MainActivity
+// and finishes so Back doesn't come back here.
 public class SplashActivity extends Activity {
 
     private static final long SPLASH_MS = 1200;

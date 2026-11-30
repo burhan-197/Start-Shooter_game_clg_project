@@ -63,6 +63,8 @@
     <p class="tagline">Hold the line. Chain the kills.<br>Don't get hit.</p>
     <div class="best-chip">Best&nbsp;<strong id="bestStart">0</strong></div>
     <button id="btnStart" class="btn-primary">Launch</button>
+    <button id="btnHangar" class="btn-ghost">Hangar</button>
+    <div class="best-chip">Salvage&nbsp;<strong id="salvageStart">0</strong></div>
     <div class="touch-only touch-row">
       <span class="touch-label">Steer</span>
       <div class="seg">
@@ -135,10 +137,27 @@
       <div class="mini-stat"><span>Accuracy</span><strong id="statAcc">0%</strong></div>
       <div class="mini-stat"><span>Grazes</span><strong id="statGraze">0</strong></div>
       <div class="mini-stat"><span>Time</span><strong id="statTime">0:00</strong></div>
+      <div class="mini-stat"><span>Salvage</span><strong id="statSalvage">+0</strong></div>
     </div>
     <button id="btnRestart" class="btn-primary">Play again</button>
     <button id="btnMenu" class="btn-ghost">Menu</button>
     <p class="hint">or press <kbd>Space</kbd></p>
+  </div>
+</div>
+
+<!-- ══ HANGAR ══ -->
+<div id="hangarScreen" class="overlay hidden">
+  <div class="panel panel-wide">
+    <div class="hangar-head">
+      <h2 class="title-sm">Hangar</h2>
+      <div class="best-chip">Salvage&nbsp;<strong id="salvageHangar">0</strong></div>
+    </div>
+    <div class="hangar-cols">
+      <div class="ship-list" id="shipList"></div>
+      <div class="ship-detail" id="shipDetail"></div>
+    </div>
+    <div class="upg-list" id="upgList"></div>
+    <button id="btnHangarBack" class="btn-ghost">Back</button>
   </div>
 </div>
 
