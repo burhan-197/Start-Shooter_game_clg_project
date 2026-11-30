@@ -26,7 +26,7 @@
     <div id="wpips" class="wpips"></div>
   </div>
   <div class="hud-center">
-    <div class="wave-row">Wave&nbsp;<span id="wave">1</span></div>
+    <div class="wave-row">Wave&nbsp;<span id="wave">1</span>&nbsp;<span id="sprintChip" class="sprint-chip hidden"></span></div>
     <div class="wave-track"><div id="waveFill"></div></div>
     <!-- health bar (top HUD, clear of the ship's start position) -->
     <div id="healthWrap" class="hidden">
@@ -64,7 +64,35 @@
     <div class="best-chip">Best&nbsp;<strong id="bestStart">0</strong></div>
     <button id="btnStart" class="btn-primary">Launch</button>
     <button id="btnHangar" class="btn-ghost">Hangar</button>
+    <button id="btnMissions" class="btn-ghost">Missions</button>
     <div class="best-chip">Salvage&nbsp;<strong id="salvageStart">0</strong></div>
+    <div class="setup-panel">
+    <div class="sel-row">
+      <span class="touch-label">Mode</span>
+      <div class="seg">
+        <button class="seg-btn" data-mode="endless">Endless</button>
+        <button class="seg-btn" data-mode="daily">Daily</button>
+        <button class="seg-btn" data-mode="bossrush">Boss rush</button>
+        <button class="seg-btn" data-mode="sprint">Sprint</button>
+      </div>
+    </div>
+    <div class="sel-row">
+      <span class="touch-label">Difficulty</span>
+      <div class="seg">
+        <button class="seg-btn" data-diff="rookie">Rookie</button>
+        <button class="seg-btn" data-diff="veteran">Veteran</button>
+        <button class="seg-btn" data-diff="insane">Insane</button>
+      </div>
+    </div>
+    <div class="sel-row">
+      <span class="touch-label">Weapon</span>
+      <div class="seg">
+        <button class="seg-btn" data-weap="cannon">Cannon</button>
+        <button class="seg-btn" data-weap="spread">Spread</button>
+        <button class="seg-btn" data-weap="homing">Homing</button>
+      </div>
+    </div>
+    </div>
     <div class="touch-only touch-row">
       <span class="touch-label">Steer</span>
       <div class="seg">
@@ -121,7 +149,7 @@
 <!-- ══ GAME OVER ══ -->
 <div id="gameOverScreen" class="overlay hidden">
   <div class="panel">
-    <p class="kicker danger">Ship destroyed</p>
+    <p class="kicker danger" id="goKicker">Ship destroyed</p>
     <h2 class="title-sm">Game over</h2>
     <div id="newBestBadge" class="newbest hidden">New best!</div>
     <div class="rank-row">
@@ -139,9 +167,20 @@
       <div class="mini-stat"><span>Time</span><strong id="statTime">0:00</strong></div>
       <div class="mini-stat"><span>Salvage</span><strong id="statSalvage">+0</strong></div>
     </div>
+    <div id="missionLine" class="mission-line hidden"></div>
     <button id="btnRestart" class="btn-primary">Play again</button>
     <button id="btnMenu" class="btn-ghost">Menu</button>
+    <button id="btnShare" class="btn-ghost hidden">Share score</button>
     <p class="hint">or press <kbd>Space</kbd></p>
+  </div>
+</div>
+
+<!-- ══ MISSIONS ══ -->
+<div id="missionsScreen" class="overlay hidden">
+  <div class="panel panel-wide">
+    <h2 class="title-sm">Missions</h2>
+    <div id="missionList" class="mission-list"></div>
+    <button id="btnMissionsBack" class="btn-ghost">Back</button>
   </div>
 </div>
 
@@ -157,6 +196,7 @@
       <div class="ship-detail" id="shipDetail"></div>
     </div>
     <div class="upg-list" id="upgList"></div>
+    <div class="armory-list" id="armoryList"></div>
     <button id="btnHangarBack" class="btn-ghost">Back</button>
   </div>
 </div>

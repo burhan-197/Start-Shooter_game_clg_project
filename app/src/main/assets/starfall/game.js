@@ -39,6 +39,7 @@ const btnStart = $("btnStart"), btnRestart = $("btnRestart"), btnResume = $("btn
 const btnRestartP = $("btnRestartP"), btnQuit = $("btnQuit");
 const btnMute = $("btnMute"), btnPause = $("btnPause");
 const volSlider = $("volSlider"), motionChk = $("motionChk");
+const sprintChipEl = $("sprintChip");
 
 // viewport (css px; ctx scaled by dpr)
 let W = 0, H = 0, DPR = 1;
@@ -60,7 +61,7 @@ function resize() {
   buildBackdrops();
   initStars();
   initDust();
-  if (!S.running) { initGalaxies(); initBodies(); } // mid-run resizes must not reshuffle the sky
+  if (!S.running) { initGalaxies(); } // mid-run resizes must not reshuffle the sky
   player.x = clamp(player.x || W / 2, 24, W - 24);
   player.y = clamp(player.y || H - 110, H * 0.22, H - 60);
 }
@@ -117,6 +118,10 @@ const sfx = {
   shoot()      { tone(880, 0.07, "square", 0.05); tone(1320, 0.05, "sawtooth", 0.03); },
   shootUp()    { tone(1050, 0.05, "square", 0.05); tone(1600, 0.04, "sawtooth", 0.03); },
   laser()      { tone(180, 0.16, "sawtooth", 0.07, 1400); },
+  spread()     { noise(0.08, 0.06, 1600); tone(520, 0.06, "square", 0.04, 300); },
+  missile()    { noise(0.16, 0.05, 900); tone(300, 0.14, "sawtooth", 0.03, 720); },
+  pick()       { tone(660, 0.08, "sine", 0.07); setTimeout(() => tone(990, 0.1, "sine", 0.07), 60); },
+  evolve()     { if (!AC || muted) return; [392, 523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.16, "triangle", 0.09), i * 70)); },
   hit()        { tone(320, 0.08, "square", 0.09); noise(0.05, 0.05, 2200); },
   kill(streak) { const p = 300 + Math.min(streak, 24) * 22; tone(p, 0.09, "square", 0.055, p * 1.6); },
   boomS()      { noise(0.25, 0.13, 900); tone(160, 0.18, "sawtooth", 0.09, 60); },
@@ -249,6 +254,12 @@ const IMG_SPRITES = {
   bulletDart:    { file: "sprites/bullet-dart.png",    w: 7,  h: 30, art: true },
   bulletBulwark: { file: "sprites/bullet-bulwark.png", w: 13, h: 30, art: true },
   bulletPhantom: { file: "sprites/bullet-phantom.png", w: 13, h: 26, art: true },
+  bulletSpread:    { file: "sprites/bullet-spread.png",     w: 15, h: 15, art: true },
+  bulletHoming:    { file: "sprites/bullet-homing.png",     w: 15, h: 42, art: true },
+  bulletCannonEvo: { file: "sprites/bullet-cannon-evo.png", w: 21, h: 32, art: true },
+  bulletSpreadEvo: { file: "sprites/bullet-spread-evo.png", w: 21, h: 21, art: true },
+  bulletHomingEvo: { file: "sprites/bullet-homing-evo.png", w: 19, h: 50, art: true },
+  shipLance:       { file: "sprites/ship-lance.png",        w: 52, h: 62, art: true },
   // carrier family (points down)
   carrier:   { file: "sprites/carrier.png",       w: 118, h: 162, glow: "rgba(239,68,68,0.40)" },
   cdrone:    { file: "sprites/carrier-drone.png", w: 30,  h: 30,  glow: "rgba(239,68,68,0.50)" },
@@ -568,6 +579,9 @@ const S = {
   trauma: 0, redFlash: 0, hitStop: 0,
   bannerT: 0,
   shownScore: 0, letter: 0, slowmo: 0, whiteFlash: 0,
+  wtype: "cannon", evolved: false, mode: "endless", diff: "rookie",
+  sprintT: 0, timeUp: false,
+  hazardT: 8, hazardWarn: 0, stormT: 0, flareT: 0,
 };
 const player = {
   x: 0, y: 0, r: 13, hitR: 6, speed: 370,
@@ -582,6 +596,7 @@ const SHIPS = {
   dart:     { name: "DART",     spr: "shipDart",    bullet: "bulletDart",    img: "sprites/ship-dart.png",    price: 600,  hull: 55,  speed: 1.30, fire: 1.25, dmg: 1, twin: false, blurb: "Interceptor. Fast ship, fast guns, thin hull." },
   bulwark:  { name: "BULWARK",  spr: "shipBulwark", bullet: "bulletBulwark", img: "sprites/ship-bulwark.png", price: 1200, hull: 135, speed: 0.85, fire: 0.75, dmg: 2, twin: false, blurb: "Gunship. Heavy shells, heavy plating, slow to turn." },
   phantom:  { name: "PHANTOM",  spr: "shipPhantom", bullet: "bulletPhantom", img: "sprites/ship-phantom.png", price: 3000, hull: 100, speed: 1.15, fire: 1.10, dmg: 1, twin: true,  blurb: "Stealth elite. Twin shard cannons, strong at everything." },
+  lance:    { name: "LANCE",    spr: "shipLance",   bullet: "bulletCannonEvo",    img: "sprites/ship-lance.png",   price: 1800, hull: 85,  speed: 1.05, fire: 1.10, dmg: 1, twin: false, blurb: "Interceptor built around a piercing cannon. Fast, sharp, relentless." },
 };
 const UPGRADES = {
   hull:     { name: "Hull plating",  desc: "+20 max hull",        base: 150 },
@@ -591,7 +606,34 @@ const UPGRADES = {
   bombbay:  { name: "Bomb bay",      desc: "+1 bomb capacity",    base: 120 },
 };
 const SALVAGE = { basic: 4, fast: 5, tank: 10, diver: 8, sniper: 12, splitter: 8, minelayer: 10, mine: 1, cdrone: 2, carrier: 60 };
-let SAVE = { salvage: 0, ship: "vanguard", owned: ["vanguard"], upg: { hull: 0, cannon: 0, cycler: 0, thruster: 0, bombbay: 0 } };
+let SAVE = { salvage: 0, ship: "vanguard", owned: ["vanguard"], upg: { hull: 0, cannon: 0, cycler: 0, thruster: 0, bombbay: 0 }, skins: ["stock"], skin: "stock", evolved: {} };
+// ship skins: hue-shifted hull finishes + matching engine trails,
+// bought with salvage in the hangar (toys, not power)
+const SKINS = [
+  { id: "stock",   name: "Stock",   price: 0,    hue: 0,   trail: null },
+  { id: "crimson", name: "Crimson", price: 400,  hue: 140, trail: "red" },
+  { id: "gold",    name: "Gold",    price: 700,  hue: 42,  trail: "yel" },
+  { id: "void",    name: "Void",    price: 1000, hue: 215, trail: "mag" },
+];
+function skinDef() { return SKINS.find((s) => s.id === SAVE.skin) || SKINS[0]; }
+const skinCache = {};
+function skinSprite(baseKey) {
+  const sk = skinDef();
+  const base = SPR[baseKey] || SPR.player;
+  if (!sk || !sk.hue || !base) return base;
+  const key = baseKey + ":" + sk.id;
+  if (skinCache[key]) return skinCache[key];
+  try {
+    const cv = document.createElement("canvas");
+    cv.width = base.c.width; cv.height = base.c.height;
+    const c2 = cv.getContext("2d");
+    c2.filter = `hue-rotate(${sk.hue}deg) saturate(1.25)`;
+    c2.drawImage(base.c, 0, 0);
+    const out = { c: cv, w: base.w, h: base.h };
+    skinCache[key] = out;
+    return out;
+  } catch (e) { return base; }
+}
 function loadSave() {
   try {
     const raw = store.get("sfSave", null);
@@ -602,6 +644,9 @@ function loadSave() {
     if (Array.isArray(p.owned)) for (const id of p.owned) if (SHIPS[id] && !SAVE.owned.includes(id)) SAVE.owned.push(id);
     if (p.ship && SHIPS[p.ship] && SAVE.owned.includes(p.ship)) SAVE.ship = p.ship;
     if (p.upg) for (const k of Object.keys(UPGRADES)) if (typeof p.upg[k] === "number") SAVE.upg[k] = clamp(Math.floor(p.upg[k]), 0, 5);
+    if (Array.isArray(p.skins)) for (const id of p.skins) if (SKINS.some((s) => s.id === id) && !SAVE.skins.includes(id)) SAVE.skins.push(id);
+    if (p.skin && SAVE.skins.includes(p.skin)) SAVE.skin = p.skin;
+    if (p.evolved) for (const w of ["cannon", "spread", "homing"]) if (p.evolved[w]) SAVE.evolved[w] = true;
   } catch (e) {}
 }
 function storeSave() { try { store.set("sfSave", JSON.stringify(SAVE)); } catch (e) {} }
@@ -625,7 +670,7 @@ function makePool(n, factory) {
   for (let i = 0; i < n; i++) { const o = factory(); o.active = false; a[i] = o; }
   return a;
 }
-const pbullets = makePool(200, () => ({ x: 0, y: 0, vx: 0, vy: 0, dmg: 1, pierce: 0, laser: false, rico: false, bspr: null, lastE: null, hitCd: 0, counted: false }));
+const pbullets = makePool(220, () => ({ x: 0, y: 0, vx: 0, vy: 0, dmg: 1, pierce: 0, laser: false, rico: false, bspr: null, lastE: null, hitCd: 0, counted: false, hom: null, life: 0, turn: 0, spd: 0, top: 0, trailT: 0, bounces: 0 }));
 const ebullets = makePool(420, () => ({ x: 0, y: 0, vx: 0, vy: 0, grazed: false, boss: false, dmg: 12, homing: false, life: 0, spd: 0, top: 0, trailT: 0 }));
 const parts    = makePool(700, () => ({ x: 0, y: 0, vx: 0, vy: 0, life: 0, max: 1, size: 8, spr: null, drag: 1 }));
 function alloc(pool) {
@@ -640,6 +685,7 @@ const rings = [];
 // asteroids: block your shots, big ones split when shot, hurt if you fly into one.
 // enemies and their bullets pass over them.
 const roids = [];
+const gates = []; // derelict-sector laser gates: {y, gapX, gapW, t, active, hit}
 let roidT = 3;
 const ROID_DEFS = {
   big:   { r: 46, hp: 26, score: 150 },
@@ -704,37 +750,6 @@ function drawRoid(o) {
   if (img && img.complete && img.naturalWidth > 0) {
     const dw = o.r * 2.05, dh = dw / (img.naturalWidth / img.naturalHeight); // art matches the hitbox size
     ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
-  } else if (o.variant === "crystal") {
-    // code-drawn crystal cluster: glowing teal shards on a dark base
-    ctx.fillStyle = "#134e4a";
-    ctx.beginPath(); ctx.arc(0, 0, o.r * 0.55, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#2dd4bf";
-    for (let k = 0; k < 5; k++) {
-      const a = (k / 5) * TAU + o.verts[0] * 2;
-      const len = o.r * (0.85 + o.verts[k % o.verts.length] * 0.35);
-      ctx.save(); ctx.rotate(a);
-      ctx.beginPath();
-      ctx.moveTo(-o.r * 0.16, 0); ctx.lineTo(0, -len); ctx.lineTo(o.r * 0.16, 0);
-      ctx.closePath(); ctx.fill();
-      ctx.restore();
-    }
-    ctx.fillStyle = "rgba(204,251,241,0.85)";
-    ctx.beginPath(); ctx.arc(0, 0, o.r * 0.14, 0, Math.PI * 2); ctx.fill();
-  } else {
-    // code-drawn rock: jittered polygon with crater shading
-    const g = ctx.createRadialGradient(-o.r * 0.3, -o.r * 0.3, o.r * 0.15, 0, 0, o.r * 1.1);
-    g.addColorStop(0, "#a8a29e"); g.addColorStop(0.6, "#78716c"); g.addColorStop(1, "#44403c");
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    for (let i = 0; i < o.verts.length; i++) {
-      const a = (i / o.verts.length) * TAU, rr = o.r * o.verts[i];
-      const px = Math.cos(a) * rr, py = Math.sin(a) * rr;
-      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-    }
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = "rgba(0,0,0,0.18)";
-    ctx.beginPath(); ctx.arc(o.r * 0.25, o.r * 0.1, o.r * 0.22, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(-o.r * 0.3, o.r * 0.35, o.r * 0.15, 0, Math.PI * 2); ctx.fill();
   }
   if (o.flash > 0) { // hit flash
     ctx.globalAlpha = Math.min(0.55, o.flash * 6);
@@ -755,7 +770,7 @@ function initStars() {
     { n: small ? 36 : 55, sp: 60, sz: 2.0, a: 0.6 },
     { n: small ? 20 : 28, sp: 120, sz: 2.8, a: 0.9 },
   ];
-  const cols = ["#ffffff", "#ffffff", "#cfe4ff", "#ffe9b8", "#ffc9c9"];
+  const cols = ["#ffffff"]; // plain white stars only - no tinted specks
   for (const L of layers)
     for (let i = 0; i < L.n; i++)
       stars.push({
@@ -780,9 +795,21 @@ const SECTORS = [
   { name: "AMBER EXPANSE", star: "#fde68a", planetFile: "sprites/planet-amber.png", ring: true,
     planet: ["#fcd34d", "#d97706", "#451a03"],
     blobs: [[0.22, 0.30, 0.55, "rgba(217,119,6,0.22)"], [0.82, 0.62, 0.60, "rgba(245,158,11,0.18)"], [0.55, 0.10, 0.38, "rgba(146,64,14,0.20)"], [0.15, 0.85, 0.45, "rgba(120,53,15,0.18)"], [0.85, 0.05, 0.42, "rgba(251,191,36,0.22)"]] },
+  { name: "SINGULARITY", star: "#ffe9d6", planetFile: "sprites/blackhole.png", ring: false, hazard: "gravity",
+    planet: ["#fdba74", "#9a3412", "#1c0a00"],
+    blobs: [[0.22, 0.30, 0.55, "rgba(154,52,18,0.20)"], [0.82, 0.62, 0.60, "rgba(194,65,12,0.18)"], [0.55, 0.10, 0.38, "rgba(124,45,18,0.20)"], [0.15, 0.85, 0.45, "rgba(67,20,7,0.22)"], [0.70, 0.28, 0.30, "rgba(253,186,116,0.08)"]] },
+  { name: "THE BELT", star: "#e7e5e4", planetFile: "sprites/planet-belt.png", ring: false, hazard: "meteors",
+    planet: ["#d6d3d1", "#78716c", "#1c1917"],
+    blobs: [[0.22, 0.30, 0.55, "rgba(120,113,108,0.20)"], [0.82, 0.62, 0.60, "rgba(168,162,158,0.16)"], [0.55, 0.10, 0.38, "rgba(87,83,78,0.20)"], [0.15, 0.85, 0.45, "rgba(41,37,36,0.22)"], [0.70, 0.28, 0.30, "rgba(214,211,209,0.07)"]] },
+  { name: "SOLAR STORM", star: "#fff7cc", planetFile: "sprites/sun.png", ring: false, hazard: "flare",
+    planet: ["#fde047", "#ea580c", "#431407"],
+    blobs: [[0.22, 0.30, 0.55, "rgba(234,88,12,0.22)"], [0.82, 0.62, 0.60, "rgba(245,158,11,0.18)"], [0.55, 0.10, 0.38, "rgba(194,65,12,0.20)"], [0.15, 0.85, 0.45, "rgba(154,52,18,0.18)"], [0.85, 0.05, 0.42, "rgba(253,224,71,0.16)"]] },
+  { name: "DERELICT", star: "#d4d4d8", planetFile: "sprites/planet-derelict.png", ring: false, hazard: "gates",
+    planet: ["#a1a1aa", "#52525b", "#09090b"],
+    blobs: [[0.22, 0.30, 0.55, "rgba(82,82,91,0.20)"], [0.82, 0.62, 0.60, "rgba(113,113,122,0.16)"], [0.55, 0.10, 0.38, "rgba(63,63,70,0.20)"], [0.15, 0.85, 0.45, "rgba(24,24,27,0.24)"], [0.70, 0.28, 0.30, "rgba(212,212,216,0.06)"]] },
 ];
 function sectorForWave(n) { return Math.floor((n - 1) / 3) % SECTORS.length; }
-const planetImgs = [null, null, null, null];
+const planetImgs = [];
 function planetImg(idx) { // lazy: created on first use, art is optional
   if (!planetImgs[idx]) {
     try { const im = new Image(); im.src = SECTORS[idx].planetFile; planetImgs[idx] = im; }
@@ -791,15 +818,12 @@ function planetImg(idx) { // lazy: created on first use, art is optional
   return planetImgs[idx];
 }
 const planet = { x: 200, y: -300, size: 210, sway: 0 };
-let moonAng = 0.8;
 function sceneryScale() { return clamp(W / 620, 0.55, 1); } // scenery shrinks on phone-width screens
 function resetPlanet() {
   planet.size = rand(170, 250) * sceneryScale();
   planet.x = rand(planet.size * 0.55, Math.max(planet.size * 0.6, W - planet.size * 0.55));
   planet.y = rand(-planet.size, H * 0.3);
 }
-const meteors = [];
-let meteorT = 5;
 const dust = [];
 function initDust() {
   dust.length = 0;
@@ -930,7 +954,7 @@ function buildNebulaFor(idx, far) {
       const sx = rand(-W * 0.75, W * 0.75);
       const sy = (Math.random() + Math.random() + Math.random() - 1.5) / 1.5 * H * 0.13;
       g.globalAlpha = Math.random() * 0.5 + 0.08;
-      g.fillStyle = Math.random() < 0.82 ? "#ffffff" : SECTORS[idx].star;
+      g.fillStyle = "#ffffff";
       const ss = Math.random() < 0.92 ? 1 : 2;
       g.fillRect(sx, sy, ss, ss);
     }
@@ -956,7 +980,6 @@ function setSector(idx, instant) {
   skyCv = buildSky(idx);
   S.sectorFade = instant ? 1 : 0;
   resetPlanet();
-  initBodies();
 }
 let moonImgEl = null;
 function moonImg() { // lazy art slot, same pattern as the planets
@@ -964,71 +987,54 @@ function moonImg() { // lazy art slot, same pattern as the planets
   if (!moonImgEl) { moonImgEl = new Image(); moonImgEl.src = "sprites/moon.png"; }
   return moonImgEl.complete && moonImgEl.naturalWidth > 0 ? moonImgEl : null;
 }
-function drawMoon(mx, my, mr) {
+// the moon art, used as a small distant planet of its own: it drifts
+// slowly down the sky and wraps around - it does not orbit anything
+const moonBody = { x: 0, y: 0, size: 64, sp: 2.2 };
+function resetMoonBody(fromTop) {
+  moonBody.size = rand(54, 84) * sceneryScale();
+  moonBody.x = rand(moonBody.size, Math.max(moonBody.size + 1, W - moonBody.size));
+  moonBody.y = fromTop ? -moonBody.size : rand(0, H * 0.35);
+}
+function drawMoonBody() {
   const img = moonImg();
-  if (img) { // real moon art; the code sphere below stays as fallback
-    ctx.globalAlpha = 0.96;
-    ctx.drawImage(img, mx - mr, my - mr, mr * 2, mr * 2);
-    ctx.globalAlpha = 1;
-    return;
+  if (!img) return; // art only
+  ctx.save();
+  ctx.globalAlpha = 0.85;
+  ctx.drawImage(img, moonBody.x - moonBody.size / 2, moonBody.y - moonBody.size / 2, moonBody.size, moonBody.size);
+  ctx.restore();
+}
+resetMoonBody(false);
+const haloCvs = [];
+function haloCv(idx) {
+  if (!haloCvs[idx]) {
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = 256;
+    const g = cv.getContext("2d");
+    const gr = g.createRadialGradient(128, 128, 58, 128, 128, 128);
+    gr.addColorStop(0, SECTORS[idx].planet[0] + "2e"); gr.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+    haloCvs[idx] = cv;
   }
-  const g = ctx.createRadialGradient(mx - mr * 0.35, my - mr * 0.35, mr * 0.15, mx, my, mr);
-  g.addColorStop(0, "#d6dbe2"); g.addColorStop(0.6, "#8a94a3"); g.addColorStop(1, "#454e5c");
-  ctx.fillStyle = g;
-  ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = "rgba(30,36,48,0.25)";
-  ctx.beginPath(); ctx.arc(mx + mr * 0.25, my + mr * 0.1, mr * 0.22, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(mx - mr * 0.3, my + mr * 0.35, mr * 0.14, 0, Math.PI * 2); ctx.fill();
+  return haloCvs[idx];
 }
 function drawPlanet() {
   const sec = SECTORS[S.sector];
   const px = planet.x + Math.sin(planet.sway) * 14, py = planet.y, r = planet.size / 2;
   if (py + r < -10 || py - r > H + 10) return;
-  // the moon's elliptical orbit: behind the planet on the far pass,
-  // crossing in front on the near pass
-  const mx = px + Math.cos(moonAng) * planet.size * 0.95;
-  const my = py + Math.sin(moonAng) * planet.size * 0.34;
-  const mr = Math.max(9, planet.size * 0.07);
-  const moonFront = Math.sin(moonAng) > 0;
-  if (!moonFront) drawMoon(mx, my, mr);
-  // atmosphere: a soft halo of the planet's own light colour
-  const halo = ctx.createRadialGradient(px, py, r * 0.9, px, py, r * 1.55);
-  halo.addColorStop(0, sec.planet[0] + "2e"); halo.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.fillStyle = halo;
-  ctx.fillRect(px - r * 1.55, py - r * 1.55, r * 3.1, r * 3.1);
+  // atmosphere: a soft halo of the planet's own light colour,
+  // pre-rendered once per sector instead of a gradient every frame
+  ctx.drawImage(haloCv(S.sector), px - r * 1.55, py - r * 1.55, r * 3.1, r * 3.1);
   const img = planetImg(S.sector);
   ctx.save();
   ctx.globalAlpha = 0.92;
   if (img && img.complete && img.naturalWidth > 0) {
     const dh = planet.size * 1.15, dw = dh * (img.naturalWidth / img.naturalHeight);
     ctx.drawImage(img, px - dw / 2, py - dh / 2, dw, dh);
-  } else {
-    // code-drawn fallback planet: lit sphere, shadow side, optional ring
-    const ringPath = () => {
-      ctx.save(); ctx.translate(px, py); ctx.rotate(-0.42); ctx.scale(1, 0.30);
-      ctx.beginPath(); ctx.arc(0, 0, r * 1.45, 0, Math.PI * 2);
-      ctx.strokeStyle = "rgba(255,255,255,0.20)"; ctx.lineWidth = 7; ctx.stroke(); ctx.restore();
-    };
-    if (sec.ring) ringPath();
-    const g = ctx.createRadialGradient(px - r * 0.4, py - r * 0.4, r * 0.1, px, py, r * 1.05);
-    g.addColorStop(0, sec.planet[0]); g.addColorStop(0.55, sec.planet[1]); g.addColorStop(1, sec.planet[2]);
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
-    const sh = ctx.createRadialGradient(px + r * 0.55, py + r * 0.5, r * 0.2, px + r * 0.3, py + r * 0.3, r * 1.5);
-    sh.addColorStop(0, "rgba(0,0,10,0.45)"); sh.addColorStop(1, "rgba(0,0,10,0)");
-    ctx.fillStyle = sh;
-    ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
-    if (sec.ring) { // front arc of the ring passes over the sphere
-      ctx.save(); ctx.translate(px, py); ctx.rotate(-0.42); ctx.scale(1, 0.30);
-      ctx.beginPath(); ctx.arc(0, 0, r * 1.45, 0, Math.PI);
-      ctx.strokeStyle = "rgba(255,255,255,0.28)"; ctx.lineWidth = 7; ctx.stroke(); ctx.restore();
-    }
   }
   ctx.restore();
-  if (moonFront) drawMoon(mx, my, mr);
 }
 
-// galaxies + distant bodies. images in sprites/galaxy-*.png, drawn version as fallback.
+// galaxies. images in sprites/galaxy-*.png, art only.
 const GALAXY_ART = [
   { file: "sprites/galaxy-spiral.png", img: null },
   { file: "sprites/galaxy-ellip.png", img: null },
@@ -1042,71 +1048,11 @@ function galaxyImg(i) {
   }
   return a.img;
 }
-function buildGalaxyFallback(type) {
-  // rendered at 2x and drawn scaled down: round soft dots instead of
-  // hard square pixels, with a diffuse glow wash under the arms
-  const S2 = 360, cv = document.createElement("canvas");
-  cv.width = S2; cv.height = S2;
-  const g = cv.getContext("2d");
-  const cx = S2 / 2, cy = S2 / 2;
-  const core = g.createRadialGradient(cx, cy, 0, cx, cy, S2 * 0.16);
-  core.addColorStop(0, "rgba(255,236,190,0.8)"); core.addColorStop(1, "rgba(255,236,190,0)");
-  g.fillStyle = core; g.fillRect(0, 0, S2, S2);
-  const dot = (x, y, r, col, a) => {
-    g.globalAlpha = a * 0.35; // soft halo
-    g.fillStyle = col;
-    g.beginPath(); g.arc(x, y, r * 2.4, 0, TAU); g.fill();
-    g.globalAlpha = a; // bright core
-    g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
-  };
-  if (type === 0) { // spiral: two arms of star dots over a glow wash
-    for (let arm = 0; arm < 2; arm++) {
-      g.globalAlpha = 0.05;
-      g.strokeStyle = "#93c5fd"; g.lineWidth = 34; g.lineCap = "round";
-      g.beginPath();
-      for (let i = 0; i <= 40; i++) {
-        const t = i / 40, a = arm * Math.PI + t * 3.6, r = 12 + t * 148;
-        const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r * 0.62;
-        if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
-      }
-      g.stroke();
-      for (let i = 0; i < 170; i++) {
-        const t = i / 170, a = arm * Math.PI + t * 3.6 + rand(-0.09, 0.09), r = 10 + t * 148 + rand(-7, 7);
-        const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r * 0.62 + rand(-5, 5);
-        dot(x, y, Math.random() < 0.9 ? 1.5 : 2.6, Math.random() < 0.7 ? "#dbeafe" : "#fbcfe8", rand(0.25, 0.9) * (1 - t * 0.5));
-      }
-    }
-  } else if (type === 1) { // elliptical: a smooth oval swarm over a diffuse glow
-    const glow = g.createRadialGradient(cx, cy, 0, cx, cy, S2 * 0.3);
-    glow.addColorStop(0, "rgba(253,230,138,0.20)"); glow.addColorStop(1, "rgba(253,230,138,0)");
-    g.save(); g.translate(cx, cy); g.scale(1, 0.58); g.translate(-cx, -cy);
-    g.globalAlpha = 1; g.fillStyle = glow; g.fillRect(0, 0, S2, S2);
-    g.restore();
-    for (let i = 0; i < 340; i++) {
-      const a = rand(0, TAU), rr = Math.pow(Math.random(), 0.6) * 152;
-      const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr * 0.58;
-      dot(x, y, 1.4, Math.random() < 0.6 ? "#fde68a" : "#ffffff", rand(0.15, 0.7) * (1 - rr / 220));
-    }
-  } else { // star cluster: a tight bright knot
-    for (let i = 0; i < 120; i++) {
-      const a = rand(0, TAU), rr = Math.pow(Math.random(), 1.6) * 84;
-      const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr;
-      dot(x, y, Math.random() < 0.12 ? 2.8 : 1.5, Math.random() < 0.75 ? "#ffffff" : "#bfdbfe", rand(0.3, 0.95));
-    }
-  }
-  g.globalAlpha = 1;
-  return cv;
-}
 const galaxies = [];
 function initGalaxies() {
   galaxies.length = 0;
   const gs = sceneryScale();
-  const defs = [
-    { type: 0, size: rand(110, 160) * gs, yMax: 0.4 },
-    { type: 1, size: rand(80, 120) * gs, yMax: 0.45 },
-  ];
-  // phones: two galaxies are plenty - the cluster stays off small screens
-  if (W >= 560) defs.push({ type: 2, size: rand(60, 90) * gs, yMax: 0.5 });
+  const defs = [{ type: 0, size: rand(110, 150) * gs, yMax: 0.4 }]; // one galaxy only: the sky stays clean
   for (const d of defs) {
     // Galaxies are placed WIDE apart: pure random spots used to land
     // two of them on top of each other, which reads fake. Try for a
@@ -1121,7 +1067,7 @@ function initGalaxies() {
     // The spiral and elliptical art is much wider than tall, so they
     // only ever get a shallow tilt - a random roll could stand them
     // vertical, and they never spin (vr 0) so they can't drift there.
-    galaxies.push({ type: d.type, x, y, size: d.size, rot: d.type === 2 ? 0 : rand(-0.38, 0.38), vr: 0, cv: buildGalaxyFallback(d.type) });
+    galaxies.push({ type: d.type, x, y, size: d.size, rot: d.type === 2 ? 0 : rand(-0.38, 0.38), vr: 0 });
   }
 }
 function drawGalaxies() {
@@ -1133,57 +1079,10 @@ function drawGalaxies() {
     if (img && img.complete && img.naturalWidth > 0) {
       const dh = gx.size, dw = dh * (img.naturalWidth / img.naturalHeight);
       ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
-    } else {
-      ctx.drawImage(gx.cv, -gx.size / 2, -gx.size / 2, gx.size, gx.size);
     }
     ctx.restore();
   }
   ctx.globalAlpha = 1;
-}
-/* a planet sphere (art if loaded, else the code fallback) */
-function drawSphereAt(px, py, size, secIdx, alpha) {
-  const sec = SECTORS[secIdx];
-  const img = planetImg(secIdx);
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  if (img && img.complete && img.naturalWidth > 0) {
-    const dh = size * 1.15, dw = dh * (img.naturalWidth / img.naturalHeight);
-    ctx.drawImage(img, px - dw / 2, py - dh / 2, dw, dh);
-  } else {
-    const r = size / 2;
-    const g = ctx.createRadialGradient(px - r * 0.4, py - r * 0.4, r * 0.1, px, py, r * 1.05);
-    g.addColorStop(0, sec.planet[0]); g.addColorStop(0.55, sec.planet[1]); g.addColorStop(1, sec.planet[2]);
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.restore();
-}
-const bodies = [];
-function initBodies() {
-  bodies.length = 0;
-  // distant and faded, kept to the top band so they never read as
-  // gameplay objects mid-field. Phones get a SPARSE sky: one small
-  // planet + the edge planet only - no second tiny, no binary pair
-  // (on a narrow screen they all bunched into one stuffed cluster).
-  const mobile = W < 560;
-  bodies.push({ kind: "tiny", sec: (S.sector + 1) % 4, x: rand(46, W - 46), y: rand(0, H * 0.26), size: rand(26, 44) * (mobile ? 0.8 : 1), sp: rand(3, 5) });
-  if (!mobile) bodies.push({ kind: "tiny", sec: (S.sector + 2) % 4, x: rand(46, W - 46), y: rand(0, H * 0.22), size: rand(22, 36), sp: rand(2, 4) });
-  bodies.push({ kind: "edge", sec: (S.sector + 3) % 4, x: 0, y: rand(H * 0.45, H * 0.75), size: rand(300, 380) * sceneryScale(), sp: 1.6 });
-  if (!mobile) {
-    const bx = Math.random() < 0.5 ? rand(90, W * 0.3) : rand(W * 0.7, W - 90);
-    bodies.push({ kind: "binary", secA: (S.sector + 1) % 4, secB: (S.sector + 2) % 4, x: bx, y: rand(50, H * 0.24), ang: rand(0, TAU), sp: 2.6 });
-  }
-}
-function drawBodies() {
-  for (const b of bodies) {
-    if (b.kind === "tiny") drawSphereAt(b.x, b.y, b.size, b.sec, 0.55);
-    else if (b.kind === "edge") drawSphereAt(-b.size * 0.16, b.y, b.size, b.sec, 0.42);
-    else { // binary pair orbiting a shared centre
-      const ox = Math.cos(b.ang) * 30, oy = Math.sin(b.ang) * 11;
-      drawSphereAt(b.x + ox, b.y + oy, 36, b.secA, 0.6);
-      drawSphereAt(b.x - ox, b.y - oy, 25, b.secB, 0.6);
-    }
-  }
 }
 // distant traffic: capital ship + station drifting by in the far background.
 // only drawn if sprites/capital-ship.png / station.png exist.
@@ -1264,6 +1163,16 @@ function buildBackdrops() {
 
 // input
 const keys = {};
+const padPrev = { b: false, start: false };
+function pollPadPause() { // Start button toggles pause, even while paused
+  try {
+    const gp = navigator.getGamepads ? (navigator.getGamepads()[0] || navigator.getGamepads()[1]) : null;
+    if (!gp) return;
+    const sBtn = !!(gp.buttons[9] && gp.buttons[9].pressed);
+    if (sBtn && !padPrev.start && (S.running || S.paused)) togglePause();
+    padPrev.start = sBtn;
+  } catch (e) {}
+}
 let lastInput = "mouse"; // whichever device acted last owns steering
 const GAME_KEYS = ["Space", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyW", "KeyA", "KeyS", "KeyD", "KeyP", "KeyM", "KeyB", "Escape"];
 document.addEventListener("keydown", (e) => {
@@ -1303,7 +1212,7 @@ function setTouchMode(m) {
   followId = null; dragId = null;
   try { store.set("sfTouch", touchMode); } catch (e) {}
   if (document.querySelectorAll) {
-    document.querySelectorAll(".seg-btn").forEach((b) =>
+    document.querySelectorAll("[data-tm]").forEach((b) =>
       b.classList.toggle("on", b.dataset.tm === touchMode));
   }
 }
@@ -1382,6 +1291,8 @@ function spawnEnemy(type, x, y, side, shielded) {
   if (type === "mine")     { e.hp = e.maxHp = 1; e.vy = 32; e.fuse = 15; }
   if (type === "carrier")  { e.hp = e.maxHp = 26 + Math.floor(w * 1.5); e.vy = 46; e.droneT = 1.6; e.fireT = rand(2.2, 3.2); }
   if (type === "cdrone")   { e.hp = e.maxHp = 1; e.vy = 125 + w * 6; }
+  const ehpK = diffDef().ehp; // difficulty scales enemy hull
+  if (ehpK !== 1) { e.hp = e.maxHp = Math.max(1, Math.round(e.hp * ehpK)); }
   enemies.push(e);
   return e;
 }
@@ -1517,7 +1428,7 @@ function pickType() {
 function startWave(n) {
   S.wave = n;
   const secChanged = sectorForWave(n) !== S.sector;
-  if (secChanged) setSector(sectorForWave(n), n === 1);
+  if (secChanged) { setSector(sectorForWave(n), n === 1); S.hazardT = 6; S.hazardWarn = 0; S.stormT = 0; S.flareT = 0; gates.length = 0; }
   S.spawned = 0; S.spawnT = 1.0; S.rogue = false;
   if (S.running && n > 1) { // wave-clear salvage bonus
     const bonus = 25 + n * 2;
@@ -1525,11 +1436,11 @@ function startWave(n) {
     floater(W / 2, H * 0.22, "SALVAGE +" + bonus, "#aeb9c6", false);
   }
   S.rogueRoll = n >= 6 && n % 3 !== 0 && R() < 0.25; // ~1 wave in 4, from wave 6
-  S.bossWave = (n % 3 === 0);
+  S.bossWave = S.mode === "bossrush" ? true : (n % 3 === 0); // boss rush: every wave is a boss
   S.mods = [];
   waveEl.textContent = n;
   if (S.bossWave) {
-    const { def, tier } = bossForWave(n);
+    const { def, tier } = bossForWave(S.mode === "bossrush" ? n * 3 : n); // rush cycles bosses + tiers
     S.bossWarn = 2.4;
     showBanner("WARNING", def.name + (tier > 0 ? " - TIER " + (tier + 1) : "") + " approaching", "warn", 2.4);
     sfx.warn(); buzz([50, 60, 50]);
@@ -1570,11 +1481,59 @@ function waveProgress() {
   }
   return clamp(S.spawned / Math.max(1, S.quota), 0, 1);
 }
+// between-wave upgrade picks: after each wave, choose 1 of 3. The
+// world freezes while the cards are up (frame() renders only).
+
+// sector hazards: each of the four new sectors has one, telegraphed
+// before it bites. Gravity is ambient (the black hole is right there).
+function sectorHazard() { return SECTORS[S.sector].hazard || null; }
+function updateHazards(dt) {
+  // laser gates tick down and bite in any wave state once spawned
+  for (let i = gates.length - 1; i >= 0; i--) {
+    const g = gates[i];
+    g.t -= dt;
+    if (g.t <= 0) { gates.splice(i, 1); continue; }
+    if (g.t <= g.active && !g.hit &&
+        Math.abs(player.y - g.y) < 9 && (player.x < g.gapX - g.gapW / 2 || player.x > g.gapX + g.gapW / 2)) {
+      g.hit = true;
+      hurtPlayer(12);
+    }
+  }
+  if (S.flareT > 0) S.flareT -= dt;
+  const hz = sectorHazard();
+  if (!hz || hz === "gravity" || S.boss || S.bossWave || S.bossWarn > 0) return;
+  if (S.hazardWarn > 0) { // telegraph running: count down to the event
+    S.hazardWarn -= dt;
+    if (S.hazardWarn <= 0) {
+      if (hz === "meteors") { S.stormT = 3.6; S.hazardT = 0; }
+      else if (hz === "flare") { S.flareT = 6; S.hazardT = rand(10, 14); }
+    }
+    return;
+  }
+  if (hz === "meteors" && S.stormT > 0) {
+    S.stormT -= dt;
+    S.hazardT -= dt;
+    if (S.hazardT <= 0) {
+      S.hazardT = 0.15;
+      spawnRoid(R() < 0.5 ? "small" : "med", rand(30, W - 30), -46, rand(-110, 110), rand(400, 540));
+    }
+    if (S.stormT <= 0) S.hazardT = rand(8, 12);
+    return;
+  }
+  S.hazardT -= dt;
+  if (S.hazardT > 0) return;
+  if (hz === "meteors") { showBanner("METEOR STORM", "incoming", "warn", 1.1); S.hazardWarn = 1.2; }
+  else if (hz === "flare") { showBanner("SOLAR FLARE", "enemy fire speeds up", "warn", 1.1); S.hazardWarn = 1.2; }
+  else if (hz === "gates") {
+    gates.push({ y: rand(H * 0.3, H * 0.72), gapX: rand(90, W - 90), gapW: rand(120, 170), t: 3.4, active: 2.2, hit: false });
+    S.hazardT = rand(7, 10);
+  }
+}
 function director(dt) {
   if (S.bossWarn > 0) {
     S.bossWarn -= dt;
     if (S.bossWarn <= 0) {
-      const { def, tier } = bossForWave(S.wave);
+      const { def, tier } = bossForWave(S.mode === "bossrush" ? S.wave * 3 : S.wave);
       S.boss = spawnBoss(def.id, tier, false);
       bossNameEl.textContent = def.name + (tier > 0 ? " +" + tier : "");
       bossBar.classList.remove("hidden");
@@ -1907,7 +1866,7 @@ function showBanner(title, sub, cls, dur) {
 // scoring
 function calcMult() { return Math.min(8, 1 + Math.floor(S.streak / 4)); }
 function addScore(n) {
-  S.score += n; // the HUD counts up toward this in syncHud
+  S.score += Math.round(n * diffDef().score); // difficulty pays a score premium
   scoreEl.classList.remove("pop");
   void scoreEl.offsetWidth;
   scoreEl.classList.add("pop");
@@ -1919,6 +1878,7 @@ function addScore(n) {
 function registerKill(e) {
   S.kills++;
   S.streak++;
+  if (S.diff === "insane") S.streak++; // INSANE mutator: no bomb, combo climbs twice as fast
   S.comboT = 2.5;
   const m = calcMult();
   if (m > S.mult) {
@@ -1946,7 +1906,10 @@ function computeRank(score) {
 }
 
 // player weapons: levels change behavior, not just count
-function fireInterval() { return (player.rapid > 0 ? 0.075 : 0.15) / fireMult(); }
+function fireInterval() {
+  const wk = S.wtype === "homing" ? 2.3 : S.wtype === "spread" ? 1.05 : 1; // missiles launch slower
+  return (player.rapid > 0 ? 0.075 : 0.15) * wk / fireMult();
+}
 function nearestEnemy(x, y, maxD, exclude) {
   let best = null, bd = (maxD || 1e9) * (maxD || 1e9);
   for (const e of enemies) {
@@ -1964,8 +1927,10 @@ function playerFire() {
     const b = alloc(pbullets); if (!b) return;
     b.x = x; b.y = y; b.vx = vx; b.vy = vy;
     b.dmg = dmgMult(); b.pierce = 0; b.laser = false; b.rico = false;
-    b.bspr = sd.bullet;
+    b.bspr = (S.evolved && S.wtype === "cannon") ? "bulletCannonEvo" : sd.bullet;
     b.lastE = null; b.hitCd = 0; b.counted = false; b.lastRoid = null;
+    b.hom = null; b.life = 0; b.turn = 0; b.spd = 0; b.top = 0; b.trailT = 0;
+    b.bounces = 0;
     if (opt) Object.assign(b, opt);
     S.shots++;
   };
@@ -1976,6 +1941,31 @@ function playerFire() {
     mk(bx + 10, by, 0, -800, { dmg: od, pierce: 99, laser: true });
     mk(bx, by - 6, 0, -860, { dmg: od, pierce: 99, laser: true });
     sfx.laser();
+  } else if (S.wtype === "spread") {
+    // SPREAD: a fan of short-lived pellets; gun level adds pellets
+    const evo = S.evolved;
+    const n = (evo ? 7 : 5) + (player.weapon - 1);
+    const pd = dmgMult() * (evo ? 0.6 : 0.45);
+    for (let k = 0; k < n; k++) {
+      const a = -Math.PI / 2 + (k - (n - 1) / 2) * 0.16;
+      mk(bx, by, Math.cos(a) * 800, Math.sin(a) * 800,
+        { dmg: pd, bspr: evo ? "bulletSpreadEvo" : "bulletSpread", life: 0.42 });
+    }
+    sfx.spread();
+  } else if (S.wtype === "homing") {
+    // HOMING: missiles that steer onto the nearest enemy (see the
+    // bullet loop for the capped-turn pursuit)
+    const evo = S.evolved;
+    const n = (player.weapon >= 3 ? 2 : 1) + (evo ? 1 : 0);
+    for (let k = 0; k < n; k++) {
+      mk(bx + (k - (n - 1) / 2) * 16, by, (k - (n - 1) / 2) * 70, -260, {
+        dmg: dmgMult() * (evo ? 2.4 : 1.7),
+        bspr: evo ? "bulletHomingEvo" : "bulletHoming",
+        hom: nearestEnemy(bx, by - 40, 9999, null),
+        turn: 5.4, spd: 260, top: evo ? 540 : 480, life: 2.6,
+      });
+    }
+    sfx.missile();
   } else if (player.weapon >= 3) {
     // L3: fixed fan spread - centre bolt pierces, side bolts fly
     // straight. (The old steering side bolts could stall mid-turn
@@ -2008,10 +1998,11 @@ function droneFire() {
     b.vx = Math.cos(ang) * 660; b.vy = Math.sin(ang) * 660;
     b.dmg = 1; b.pierce = 0; b.laser = false; b.rico = true; b.bspr = null;
     b.lastE = null; b.hitCd = 0; b.counted = false; b.lastRoid = null;
+    b.hom = null; b.life = 0; b.turn = 0; b.spd = 0; b.top = 0; b.trailT = 0; b.bounces = 0;
     S.shots++;
   }
 }
-function bspd(s) { return S.mods.includes("fast") ? s * 1.35 : s; } // FAST ROUNDS modifier
+function bspd(s) { return (S.mods.includes("fast") ? s * 1.35 : s) * diffDef().ebs; } // FAST ROUNDS modifier + difficulty
 function enemyShoot(x, y, spd, aimed, boss, dmg, homing, big) {
   const b = alloc(ebullets); if (!b) return;
   spd = bspd(spd) * 0.92; // hostile rounds fly a touch slower
@@ -2045,7 +2036,7 @@ function spreadShot(x, y, n, fan, spd, dmg, boss) {
 function chargeBomb(n) {
   if (!S.running || S.bomb >= bombCap()) return;
   const was = S.bomb;
-  S.bomb = Math.min(bombCap(), S.bomb + n);
+  S.bomb = Math.min(bombCap(), S.bomb + n * 1); // BOMB CHARGER pick
   if (was < 100 && S.bomb >= 100) { sfx.power(); floater(player.x, player.y - 44, "BOMB READY", "#fde047", true); }
 }
 function clearEbullets() { // hostile rounds dissolve (wave clear / boss down)
@@ -2056,7 +2047,9 @@ function clearEbullets() { // hostile rounds dissolve (wave clear / boss down)
   }
 }
 function fireBomb() {
-  if (!S.running || S.paused || S.bomb < 100) return;
+  if (!S.running || S.paused) return;
+  if (!diffDef().bomb) { floater(player.x, player.y - 44, "NO BOMB ON INSANE", "#fde047", true); sfx.hit(); return; }
+  if (S.bomb < 100) return;
   if (S.boss && S.boss.enrageT > 0) { // boss is phasing: a bomb now would be wasted on it
     floater(player.x, player.y - 44, "BOMB HELD", "#fde047", true);
     sfx.hit();
@@ -2195,6 +2188,11 @@ function bossDown(e) {
   addScore(bonus);
   showBanner(e.def.name + " DOWN", "+" + bonus + " bonus", "gold", 2.2);
   sfx.waveClear();
+  STATS.bosses++; saveStats(); // mission tracking
+  if (S.mode === "bossrush") { // patch up between bosses: the rush is the run
+    S.hp = Math.min(S.maxHp, S.hp + 25);
+    floater(player.x, player.y - 44, "+25 HULL", "#7dff9a", false);
+  }
   if (!minisAlive()) S.waveBreak = 2.6;
 }
 
@@ -2232,6 +2230,13 @@ function applyPowerup(p) {
 // update
 function update(dt) {
   S.time += dt;
+  if (S.mode === "sprint" && S.sprintT > 0) { // 3-minute score attack clock
+    const stPrev = S.sprintT;
+    S.sprintT -= dt;
+    if (stPrev > 60 && S.sprintT <= 60) floater(W / 2, H * 0.3, "60 SECONDS LEFT", "#ffd34d", true);
+    if (stPrev > 10 && S.sprintT <= 10) floater(W / 2, H * 0.3, "10 SECONDS", "#ff5a4d", true);
+    if (S.sprintT <= 0) { S.sprintT = 0; S.timeUp = true; gameOver(); return; }
+  }
 
   /* player movement: keyboard, mouse-follow, or touch drag */
   let mx = 0, my = 0;
@@ -2239,6 +2244,25 @@ function update(dt) {
   if (keys.ArrowRight || keys.KeyD) mx += 1;
   if (keys.ArrowUp || keys.KeyW) my -= 1;
   if (keys.ArrowDown || keys.KeyS) my += 1;
+  /* gamepad: stick / d-pad steer, A or RT fire, B bomb (Start pauses,
+     polled in frame() so it also works while paused) */
+  let padFire = false;
+  try {
+    const gp = navigator.getGamepads ? (navigator.getGamepads()[0] || navigator.getGamepads()[1]) : null;
+    if (gp) {
+      const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+      if (Math.abs(ax) > 0.18) mx += ax;
+      if (Math.abs(ay) > 0.18) my += ay;
+      if (gp.buttons[14] && gp.buttons[14].pressed) mx -= 1;
+      if (gp.buttons[15] && gp.buttons[15].pressed) mx += 1;
+      if (gp.buttons[12] && gp.buttons[12].pressed) my -= 1;
+      if (gp.buttons[13] && gp.buttons[13].pressed) my += 1;
+      padFire = !!((gp.buttons[0] && gp.buttons[0].pressed) || (gp.buttons[7] && gp.buttons[7].pressed));
+      const bBtn = !!(gp.buttons[1] && gp.buttons[1].pressed);
+      if (bBtn && !padPrev.b) fireBomb();
+      padPrev.b = bBtn;
+    }
+  } catch (e) {}
   const focus = !!(keys.ShiftLeft || keys.ShiftRight); // focus: slow + precise
   const spd = player.speed * speedMult() * (focus ? 0.45 : 1);
   const px0 = player.x, py0 = player.y;
@@ -2268,7 +2292,7 @@ function update(dt) {
   while (player.trailAcc >= 1) {
     player.trailAcc -= 1;
     trailP(player.x + rand(-3, 3), player.y + 24, -pvx * 0.14 + rand(-12, 12), rand(120, 190),
-      Math.random() < 0.4 ? "blu" : "cyan", rand(0.28, 0.45), rand(5, 8));
+      skinDef().trail || (Math.random() < 0.4 ? "blu" : "cyan"), rand(0.28, 0.45), rand(5, 8));
   }
   if (player.inv > 0) player.inv -= dt;
   if (player.shield > 0) player.shield -= dt;
@@ -2284,8 +2308,21 @@ function update(dt) {
 
   /* firing */
   player.fireT -= dt;
-  const firing = keys.Space || mouse.down || S.autoFire; // mobile: always auto-shooting
+  const firing = keys.Space || mouse.down || S.autoFire || padFire; // mobile: always auto-shooting
   if (firing && player.fireT <= 0) { player.fireT = fireInterval(); playerFire(); }
+
+
+  /* singularity gravity: the black hole pulls the ship (and bends
+     enemy fire, in the bullet loop below) toward the planet body */
+  if (sectorHazard() === "gravity" && planet.y > -planet.size * 0.3) {
+    const gdx = planet.x - player.x, gdy = planet.y - player.y;
+    const gd = Math.hypot(gdx, gdy) || 1;
+    const pull = 150 * clamp(1 - gd / 580, 0, 1);
+    if (pull > 0) {
+      player.x = clamp(player.x + gdx / gd * pull * dt, 24, W - 24);
+      player.y = clamp(player.y + gdy / gd * pull * dt, H * 0.22, H - 56);
+    }
+  }
 
   /* combo decay */
   if (S.comboT > 0) {
@@ -2299,6 +2336,28 @@ function update(dt) {
   for (const b of pbullets) {
     if (!b.active) continue;
     if (b.hitCd > 0) b.hitCd -= dt;
+    if (b.life > 0) { // pellets burn out, missiles expire
+      b.life -= dt;
+      if (b.life <= 0) { b.active = false; continue; }
+    }
+    if (b.hom !== null && b.hom !== undefined) { // player missile pursuit:
+      // locked target, capped turn, thrust up to top speed (the fixed
+      // steering model - it can never stall or wander)
+      let t = b.hom;
+      if (!t || t.hp <= 0 || !enemies.includes(t)) { t = nearestEnemy(b.x, b.y, 9999, null); b.hom = t; }
+      if (t) {
+        const desired = Math.atan2(t.y - b.y, t.x - b.x);
+        const cur = Math.atan2(b.vy, b.vx);
+        let diff = desired - cur;
+        while (diff > Math.PI) diff -= TAU;
+        while (diff < -Math.PI) diff += TAU;
+        const na = cur + clamp(diff, -b.turn * dt, b.turn * dt);
+        b.spd = Math.min(b.top || 480, (b.spd || 260) + 340 * dt);
+        b.vx = Math.cos(na) * b.spd; b.vy = Math.sin(na) * b.spd;
+      }
+      b.trailT -= dt;
+      if (b.trailT <= 0) { b.trailT = 0.03; trailP(b.x, b.y, -b.vx * 0.06 + rand(-8, 8), -b.vy * 0.06 + rand(-8, 8), "blu", 0.26, 3); }
+    }
     b.x += b.vx * dt; b.y += b.vy * dt;
     if (b.y < -40 || b.x < -20 || b.x > W + 20 || b.y > H + 40) b.active = false;
   }
@@ -2330,7 +2389,13 @@ function update(dt) {
       b.life -= dt;
       if (b.life <= 0) { b.active = false; continue; }
     }
-    b.x += b.vx * dt; b.y += b.vy * dt;
+    if (sectorHazard() === "gravity") { // black hole bends enemy fire
+      const bdx = planet.x - b.x, bdy = planet.y - b.y;
+      const bd = Math.hypot(bdx, bdy) || 1;
+      if (bd < 430) { const bg2 = 120 * (1 - bd / 430); b.vx += bdx / bd * bg2 * dt; b.vy += bdy / bd * bg2 * dt; }
+    }
+    const flareK = S.flareT > 0 ? 1.3 : 1; // solar flare: faster enemy fire
+    b.x += b.vx * dt * flareK; b.y += b.vy * dt * flareK;
     if (b.y > H + 20 || b.y < -30 || b.x < -20 || b.x > W + 20) { b.active = false; continue; }
     const d2 = (b.x - player.x) * (b.x - player.x) + (b.y - player.y) * (b.y - player.y);
     const hitR2 = b.big ? (player.hitR + 11) * (player.hitR + 11) : pr2;
@@ -2604,6 +2669,19 @@ function update(dt) {
               b.active = true;
             }
           }
+          // RICOCHET pick: any shot can bounce on to another target
+          if (!b.active && !wasPierce && b.bounces > 0) {
+            const nxt = nearestEnemy(b.x, b.y, 260, e);
+            if (nxt) {
+              b.bounces--;
+              const a = Math.atan2(nxt.y - b.y, nxt.x - b.x);
+              const sp = Math.hypot(b.vx, b.vy) || 660;
+              b.vx = Math.cos(a) * sp; b.vy = Math.sin(a) * sp;
+              b.lastE = e; b.hitCd = 0.05;
+              b.active = true;
+              if (b.turn) b.hom = nxt; // missiles re-lock on the bounce target
+            }
+          }
           damageEnemy(e, b.dmg, b.x, b.y);
           if (e.hp <= 0 && !e.dying) { enemies[i] = enemies[enemies.length - 1]; enemies.pop(); dead = true; }
           if (dead || !wasPierce) break;
@@ -2691,35 +2769,21 @@ function update(dt) {
   S.letter = clamp(S.letter + (letterTgt ? dt * 3.2 : -dt * 2.6), 0, 1);
   if (S.whiteFlash > 0) S.whiteFlash = Math.max(0, S.whiteFlash - dt * 1.3);
 
-  /* sector crossfade, planet drift, shooting stars, foreground dust */
+  /* sector crossfade, planet drift, foreground dust */
   if (S.sectorFade < 1) S.sectorFade = Math.min(1, S.sectorFade + dt / 1.4);
   planet.y += 6 * dt; planet.sway += dt * 0.11;
   if (planet.y - planet.size > H) resetPlanet();
-  meteorT -= dt;
-  if (meteorT <= 0) {
-    meteorT = rand(4, 9);
-    meteors.push({ x: rand(W * 0.3, W * 1.1), y: rand(-40, H * 0.3), vx: -rand(300, 460), vy: rand(300, 460), life: 1 });
-  }
-  for (let i = meteors.length - 1; i >= 0; i--) {
-    const m = meteors[i];
-    m.x += m.vx * dt; m.y += m.vy * dt; m.life -= dt * 0.9;
-    if (m.life <= 0 || m.y > H * 0.45) meteors.splice(i, 1); // shooting stars stay in the top band too
-  }
   for (const d of dust) {
     d.y += d.sp * dt;
     if (d.y > H + 3) { d.y = -3; d.x = rand(0, W); }
   }
-  /* galaxies, distant bodies, the planet's moon */
-  for (const gx of galaxies) gx.rot += gx.vr * dt;
-  for (const b of bodies) {
-    b.y += b.sp * dt;
-    if (b.ang !== undefined) b.ang += dt * (TAU / 40);
-    if (b.y - b.size > H) { b.y = -b.size; if (b.kind === "tiny") b.x = rand(46, W - 46); }
-  }
-  moonAng += dt * 0.14;
+  /* the distant moon-planet drifts down the sky and wraps */
+  moonBody.y += moonBody.sp * dt;
+  if (moonBody.y - moonBody.size > H) resetMoonBody(true);
   updateBgProps(dt);
 
   director(dt);
+  updateHazards(dt);
 
   /* decay juice */
   S.trauma = Math.max(0, S.trauma - dt * 1.6);
@@ -2740,6 +2804,14 @@ const CHIP_DEF = [
   ["overcharge", "OVERCHARGE", "#7dd3fc"],
 ];
 function syncHud() {
+  if (sprintChipEl) { // sprint mode clock
+    const showSprint = S.running && S.mode === "sprint";
+    sprintChipEl.classList.toggle("hidden", !showSprint);
+    if (showSprint) {
+      const t = Math.max(0, Math.ceil(S.sprintT));
+      sprintChipEl.textContent = Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0");
+    }
+  }
   // score counts up smoothly toward the real total
   if (S.shownScore !== S.score) {
     if (S.shownScore > S.score) S.shownScore = S.score; // new run: snap
@@ -2807,8 +2879,8 @@ function ebSprite(b) {
   if (b.boss || b.dmg >= 16) return (b.dmg >= 16 && !b.boss) ? SPR.ebD : SPR.ebM; // heavy: diamond / boss: magenta
   return SPR.ebR;                                      // normal: red orb
 }
-// engine flame + meteor streak, drawn once and reused (was a gradient every frame)
-let _flameCv = null, _streakCv = null;
+// engine flame, drawn once and reused (was a gradient every frame)
+let _flameCv = null;
 function flameCv() {
   if (_flameCv) return _flameCv;
   const cv = document.createElement("canvas"); cv.width = cv.height = 64;
@@ -2818,20 +2890,6 @@ function flameCv() {
   g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
   return (_flameCv = cv);
 }
-function streakCv() {
-  if (_streakCv) return _streakCv;
-  const cv = document.createElement("canvas"); cv.width = 128; cv.height = 8;
-  const g = cv.getContext("2d");
-  const gr = g.createLinearGradient(0, 0, 128, 0);
-  gr.addColorStop(0, "rgba(255,255,255,0)"); gr.addColorStop(1, "rgba(255,255,255,1)");
-  g.fillStyle = gr; g.fillRect(0, 0, 128, 8);
-  g.globalCompositeOperation = "destination-in"; // soften the top/bottom edges
-  const gv = g.createLinearGradient(0, 0, 0, 8);
-  gv.addColorStop(0, "rgba(0,0,0,0)"); gv.addColorStop(0.5, "rgba(0,0,0,1)"); gv.addColorStop(1, "rgba(0,0,0,0)");
-  g.fillStyle = gv; g.fillRect(0, 0, 128, 8);
-  return (_streakCv = cv);
-}
-
 function render() {
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = "#04060d";
@@ -2858,8 +2916,8 @@ function render() {
     drawSky(skyCv, S.sectorFade);
   } else drawSky(skyCv, 1);
   drawGalaxies();
+  drawMoonBody(); // the moon, drifting as a distant planet
   drawBgProps(); // capital ship + station, when their art exists
-  drawBodies();
   drawPlanet();
   for (const st of stars) {
     ctx.globalAlpha = st.twinkle ? st.a * (0.72 + 0.28 * Math.sin(S.time * st.tws + st.tw)) : st.a; // twinkle
@@ -2874,20 +2932,6 @@ function render() {
   }
   ctx.globalAlpha = 1;
   drawWar();
-  // shooting stars (pre-rendered streak sprite, rotated to heading)
-  ctx.save();
-  ctx.globalCompositeOperation = "lighter";
-  for (const m of meteors) {
-    const len = Math.hypot(m.vx, m.vy) * 0.09;
-    ctx.save();
-    ctx.translate(m.x, m.y);
-    ctx.rotate(Math.atan2(m.vy, m.vx));
-    ctx.globalAlpha = 0.55 * m.life;
-    ctx.drawImage(streakCv(), -len, -1.5, len, 3);
-    ctx.restore();
-  }
-  ctx.restore();
-
   if (S.running || S.paused) {
     // powerups
     for (const p of powerups) {
@@ -2897,6 +2941,20 @@ function render() {
     }
     // asteroids (solid layer: bullets glow over them, ships pass over)
     for (const o of roids) drawRoid(o);
+    // derelict laser gates: telegraph (faint, dashed) then live beam
+    for (const g of gates) {
+      const live = g.t <= g.active;
+      ctx.save();
+      ctx.strokeStyle = live ? "rgba(255,60,60,0.9)" : "rgba(255,60,60,0.30)";
+      ctx.lineWidth = live ? 3 : 1.5;
+      if (!live) ctx.setLineDash([10, 8]);
+      ctx.shadowColor = "rgba(255,60,60,0.8)"; ctx.shadowBlur = live ? 12 : 0;
+      ctx.beginPath();
+      ctx.moveTo(0, g.y); ctx.lineTo(g.gapX - g.gapW / 2, g.y);
+      ctx.moveTo(g.gapX + g.gapW / 2, g.y); ctx.lineTo(W, g.y);
+      ctx.stroke();
+      ctx.restore();
+    }
     // additive glow layer: bullets, trails, particles
     ctx.globalCompositeOperation = "lighter";
     // enemy bullets: shape-coded by type + motion trails
@@ -2970,7 +3028,7 @@ function render() {
     }
     // player
     if (!(player.inv > 0 && Math.floor(player.inv * 14) % 2 === 0)) {
-      blit(SPR[shipDef().spr] || SPR.player, player.x, player.y, player.bank || 0); // banked into turns
+      blit(skinSprite(shipDef().spr), player.x, player.y, player.bank || 0); // banked into turns
       // hitbox dot: tiny, always visible - the real hitbox
       const focusing = keys.ShiftLeft || keys.ShiftRight;
       ctx.fillStyle = focusing ? "#22d3ee" : "rgba(255,255,255,0.85)";
@@ -3059,6 +3117,7 @@ function render() {
 let lastT = 0;
 function frame(now) {
   requestAnimationFrame(frame);
+  pollPadPause();
   const rdt = Math.min(0.05, (now - lastT) / 1000 || 0.016);
   lastT = now;
   if (!S.running || S.paused) { render(); return; }
@@ -3068,13 +3127,79 @@ function frame(now) {
   render();
 }
 
+// run configuration: mode + difficulty + weapon, chosen on the start
+// screen and persisted (settings survive between sessions)
+const DIFFS = {
+  rookie:  { label: "ROOKIE",  score: 1,   ehp: 1,    ebs: 1,    bomb: true },
+  veteran: { label: "VETERAN", score: 1.5, ehp: 1.15, ebs: 1.15, bomb: true },
+  insane:  { label: "INSANE",  score: 2.5, ehp: 1.3,  ebs: 1.3,  bomb: false }, // no bomb: combo pays double instead
+};
+const WEAPONS = {
+  cannon: { label: "CANNON" }, spread: { label: "SPREAD" }, homing: { label: "HOMING" },
+};
+const EVOLVE_PRICE = 800; // hangar unlock: permanent evolved form per weapon
+let runMode = store.get("sfMode", "endless");
+if (!["endless", "daily", "bossrush", "sprint"].includes(runMode)) runMode = "endless";
+let runDiff = store.get("sfDiff", "rookie");
+if (!DIFFS[runDiff]) runDiff = "rookie";
+let chosenWeapon = store.get("sfWeapon", "cannon");
+if (!WEAPONS[chosenWeapon]) chosenWeapon = "cannon";
+function diffDef() { return DIFFS[S.diff] || DIFFS.rookie; }
+function dailySeed() {
+  const d = new Date();
+  return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+}
+function dailyLabel() {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+
+// missions: persistent goals that pay salvage, tracked across runs
+const MISSIONS = [
+  { id: "kills500",   name: "Warm-up",     desc: "Destroy 500 enemies in total",   key: "kills",    goal: 500,  pay: 150 },
+  { id: "kills2500",  name: "Exterminator", desc: "Destroy 2,500 enemies in total", key: "kills",   goal: 2500, pay: 400 },
+  { id: "boss10",     name: "Giant killer", desc: "Destroy 10 bosses",             key: "bosses",  goal: 10,   pay: 300 },
+  { id: "graze300",   name: "Untouchable",  desc: "Graze 300 bullets in total",     key: "grazes",  goal: 300,  pay: 200 },
+  { id: "wave12",     name: "Deep run",     desc: "Reach wave 12 in one run",       key: "bestWave", goal: 12,  pay: 250 },
+  { id: "salvage5k",  name: "Scavenger",    desc: "Bank 5,000 salvage in total",    key: "salvage", goal: 5000, pay: 300 },
+  { id: "evolve1",    name: "Evolution",    desc: "Evolve a weapon",       key: "evolves", goal: 1,    pay: 200 },
+  { id: "daily1",     name: "Daily pilot",  desc: "Finish a daily challenge run",   key: "dailies", goal: 1,    pay: 150 },
+];
+let STATS = { kills: 0, bosses: 0, grazes: 0, bestWave: 0, salvage: 0, evolves: 0, dailies: 0 };
+try { Object.assign(STATS, JSON.parse(store.get("sfStats", "{}"))); } catch (e) {}
+let MISSIONS_DONE = [];
+try { MISSIONS_DONE = JSON.parse(store.get("sfMissionsDone", "[]")); } catch (e) { MISSIONS_DONE = []; }
+function saveStats() { store.set("sfStats", JSON.stringify(STATS)); }
+function updateMissionStats() {
+  STATS.kills += S.kills;
+  STATS.grazes += S.grazes;
+  STATS.bestWave = Math.max(STATS.bestWave, S.wave);
+  STATS.salvage += (S.runSalvage || 0);
+  if (S.mode === "daily") STATS.dailies++;
+  saveStats();
+}
+function checkMissions() {
+  const notes = [];
+  for (const m of MISSIONS) {
+    if (MISSIONS_DONE.includes(m.id)) continue;
+    if ((STATS[m.key] || 0) >= m.goal) {
+      MISSIONS_DONE.push(m.id);
+      SAVE.salvage += m.pay;
+      storeSave();
+      notes.push(m.name + " · +" + m.pay + " salvage");
+    }
+  }
+  if (notes.length) store.set("sfMissionsDone", JSON.stringify(MISSIONS_DONE));
+  return notes;
+}
+
 // game flow
 function resetPools() {
   for (const p of pbullets) p.active = false;
   for (const p of ebullets) p.active = false;
   for (const p of parts) p.active = false;
   enemies.length = 0; powerups.length = 0; floaters.length = 0; rings.length = 0;
-  roids.length = 0; roidT = 3; meteors.length = 0;
+  roids.length = 0; roidT = 3; gates.length = 0;
 }
 function startGame() {
   initAudio();
@@ -3094,7 +3219,13 @@ function startGame() {
     trauma: 0, redFlash: 0, hitStop: 0, bannerT: 0,
     shownScore: 0, letter: 0, slowmo: 0, whiteFlash: 0, // juice state must not leak between runs
     bestStart: S.best,
+    wtype: WEAPONS[chosenWeapon] ? chosenWeapon : "cannon", evolved: !!(SAVE.evolved && SAVE.evolved[chosenWeapon]), // hangar unlock applies at run start
+    mode: runMode, diff: runMode === "daily" ? "rookie" : runDiff, // daily is the same run for everyone
+    sprintT: runMode === "sprint" ? 180 : 0, timeUp: false,
+    hazardT: 8, hazardWarn: 0, stormT: 0, flareT: 0,
+    missionNotes: [],
   });
+  if (S.mode === "daily") R = mulberry32(dailySeed()); // fixed seed: same waves, same drops, all day
   Object.assign(player, {
     x: W / 2, y: H - 110, fireT: 0, weapon: 1, inv: 1.5, shield: 0, rapid: 0,
     overcharge: 0, drones: 0, droneA: 0, droneT: 0,
@@ -3149,6 +3280,12 @@ function gameOver() {
   $("statTime").textContent = fmtTime(S.time);
   $("statSalvage").textContent = "+" + (S.runSalvage || 0);
   bankSalvage();
+  $("goKicker").textContent = S.timeUp ? "Time up" : "Ship destroyed";
+  $("btnShare").classList.toggle("hidden", S.mode !== "daily");
+  updateMissionStats();
+  const doneNotes = checkMissions();
+  $("missionLine").innerHTML = doneNotes.map((t) => `<div>Mission complete: ${t}</div>`).join("");
+  $("missionLine").classList.toggle("hidden", doneNotes.length === 0);
   // "so close" driver: how far off the best, plus a rank
   const shortBy = S.best - S.score;
   $("shortBy").textContent = (!isBest && shortBy > 0) ? shortBy + " short of your best" : "";
@@ -3218,6 +3355,54 @@ function setVolume(v) {
 // ui wiring
 btnStart.addEventListener("click", () => { initAudio(); sfx.click(); startGame(); });
 
+// start-screen selectors: mode / difficulty / weapon (persisted)
+function paintSegs() {
+  if (!document.querySelectorAll) return;
+  document.querySelectorAll("[data-mode]").forEach((el) => el.classList.toggle("on", el.dataset.mode === runMode));
+  document.querySelectorAll("[data-diff]").forEach((el) => el.classList.toggle("on", el.dataset.diff === runDiff));
+  document.querySelectorAll("[data-weap]").forEach((el) => el.classList.toggle("on", el.dataset.weap === chosenWeapon));
+}
+if (document.querySelectorAll) {
+  document.querySelectorAll("[data-mode]").forEach((el) => el.addEventListener("click", () => { runMode = el.dataset.mode; store.set("sfMode", runMode); sfx.click(); paintSegs(); }));
+  document.querySelectorAll("[data-diff]").forEach((el) => el.addEventListener("click", () => { runDiff = el.dataset.diff; store.set("sfDiff", runDiff); sfx.click(); paintSegs(); }));
+  document.querySelectorAll("[data-weap]").forEach((el) => el.addEventListener("click", () => { chosenWeapon = el.dataset.weap; store.set("sfWeapon", chosenWeapon); sfx.click(); paintSegs(); }));
+  paintSegs();
+}
+
+// missions screen
+function renderMissions() {
+  const box = $("missionList");
+  if (!box) return;
+  box.innerHTML = MISSIONS.map((m) => {
+    const done = MISSIONS_DONE.includes(m.id);
+    const cur = Math.min(m.goal, STATS[m.key] || 0);
+    const pct = Math.round(cur / m.goal * 100);
+    return `<div class="mission-row${done ? " done" : ""}"><div class="mission-info"><div class="mission-name">${m.name}</div><div class="mission-desc">${m.desc} · +${m.pay} salvage</div><div class="mission-bar"><i style="width:${pct}%"></i></div></div><div class="mission-prog">${done ? "DONE" : cur + " / " + m.goal}</div></div>`;
+  }).join("");
+}
+const btnMissionsEl = $("btnMissions");
+if (btnMissionsEl) btnMissionsEl.addEventListener("click", () => {
+  initAudio(); sfx.click();
+  startScreen.classList.add("hidden");
+  $("missionsScreen").classList.remove("hidden");
+  renderMissions();
+});
+const btnMissionsBackEl = $("btnMissionsBack");
+if (btnMissionsBackEl) btnMissionsBackEl.addEventListener("click", () => {
+  sfx.click();
+  $("missionsScreen").classList.add("hidden");
+  startScreen.classList.remove("hidden");
+});
+
+// daily result share (copies a one-line result to the clipboard)
+const btnShareEl = $("btnShare");
+if (btnShareEl) btnShareEl.addEventListener("click", async () => {
+  const txt = "STARFALL DAILY " + dailyLabel() + " - Score " + S.score + " - Wave " + S.wave + " - Rank " + computeRank(S.score);
+  try { await navigator.clipboard.writeText(txt); btnShareEl.textContent = "Copied"; }
+  catch (e) { btnShareEl.textContent = txt; }
+  setTimeout(() => { btnShareEl.textContent = "Share score"; }, 2400);
+});
+
 // hangar UI
 let hangarShip = SAVE.ship; // ship shown in the detail pane
 function refreshSalvage() {
@@ -3257,7 +3442,26 @@ function renderHangar() {
   if (hangarShip === SAVE.ship) dh += '<button class="btn-primary sd-btn" disabled>Selected</button>';
   else if (owned) dh += '<button class="btn-primary sd-btn" id="btnShipUse">Select</button>';
   else dh += '<button class="btn-primary sd-btn" id="btnShipBuy"' + (SAVE.salvage < s.price ? " disabled" : "") + ">Buy - " + s.price + "</button>";
+  dh += '<div class="skin-row"><span class="skin-label">Finish</span>';
+  for (const sk of SKINS) {
+    const ownedSk = SAVE.skins.includes(sk.id);
+    const active = SAVE.skin === sk.id;
+    dh += '<button class="skin-chip' + (active ? " sel" : "") + '" data-skin="' + sk.id + '"' +
+      (!ownedSk && SAVE.salvage < sk.price ? " disabled" : "") + ">" +
+      sk.name + (ownedSk ? "" : " · " + sk.price) + "</button>";
+  }
+  dh += "</div>";
   $("shipDetail").innerHTML = dh;
+  for (const el of $("shipDetail").querySelectorAll("[data-skin]")) el.addEventListener("click", () => {
+    const sk = SKINS.find((s) => s.id === el.dataset.skin);
+    if (!sk) return;
+    if (!SAVE.skins.includes(sk.id)) {
+      if (SAVE.salvage < sk.price) return;
+      SAVE.salvage -= sk.price; SAVE.skins.push(sk.id);
+    }
+    SAVE.skin = sk.id;
+    storeSave(); sfx.power(); renderHangar();
+  });
   const use = $("btnShipUse"), buy = $("btnShipBuy");
   if (use) use.addEventListener("click", () => { SAVE.ship = hangarShip; storeSave(); sfx.power(); renderHangar(); });
   if (buy) buy.addEventListener("click", () => {
@@ -3284,6 +3488,27 @@ function renderHangar() {
     SAVE.salvage -= price; SAVE.upg[key]++;
     storeSave(); sfx.power(); renderHangar();
   });
+  const ab = $("armoryList");
+  if (ab) {
+    let ah = '<div class="armory-title">Weapon evolution - permanent unlock</div>';
+    for (const [wid, w] of Object.entries(WEAPONS)) {
+      const done = !!(SAVE.evolved && SAVE.evolved[wid]);
+      ah += '<div class="upg-row"><div class="upg-info"><div class="upg-name">' + w.label + '</div>' +
+        '<div class="upg-desc">' + (done ? "Evolved form unlocked" : "Unlock this weapon's evolved form for every run") + "</div></div>" +
+        (done ? '<button class="btn-ghost btn-small" disabled>Evolved</button>'
+              : '<button class="btn-ghost btn-small" data-evolve="' + wid + '"' + (SAVE.salvage < EVOLVE_PRICE ? " disabled" : "") + ">" + EVOLVE_PRICE + "</button>") +
+        "</div>";
+    }
+    ab.innerHTML = ah;
+    if (ab.querySelectorAll) for (const el of ab.querySelectorAll("[data-evolve]")) el.addEventListener("click", () => {
+      const wid = el.dataset.evolve;
+      if (!SAVE.evolved) SAVE.evolved = {};
+      if (SAVE.evolved[wid] || SAVE.salvage < EVOLVE_PRICE) return;
+      SAVE.salvage -= EVOLVE_PRICE; SAVE.evolved[wid] = true;
+      STATS.evolves++; saveStats();
+      storeSave(); sfx.evolve(); renderHangar();
+    });
+  }
 }
 const btnHangarEl = $("btnHangar"), btnHangarBackEl = $("btnHangarBack");
 if (btnHangarEl) btnHangarEl.addEventListener("click", () => {
@@ -3347,7 +3572,21 @@ try {
       fireBomb, chargeBomb, updateBoss, bossAttack, minisAlive, spawnCompanion,
       update, director, startWave, syncHud, calcMult, computeRank,
       setRng: (fn) => { R = fn; }, getRng: () => R, mulberry32,
+      playerFire, SPR, IMG_SPRITES, updateMissionStats,
+      MISSIONS, STATS: () => STATS, checkMissions, updateHazards, gates,
+      setRunConfig: (m, d, w) => { if (m) runMode = m; if (d) runDiff = d; if (w) chosenWeapon = w; },
+      getRunConfig: () => ({ runMode, runDiff, chosenWeapon }),
+      SKINS, skinSprite, dailySeed,
       setTouchMode, get touchMode() { return touchMode; },
     };
   }
+} catch (e) {}
+
+// preload the model art up front: asteroids, the moon, planets and
+// galaxies are drawn from their models only - never code-drawn
+// stand-ins - so everything must be ready before the first frame
+try {
+  roidImg("rocky"); roidImg("crystal"); moonImg();
+  for (let i = 0; i < SECTORS.length; i++) planetImg(i);
+  for (let i = 0; i < GALAXY_ART.length; i++) galaxyImg(i);
 } catch (e) {}

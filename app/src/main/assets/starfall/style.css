@@ -344,7 +344,43 @@ body {
 }
 @keyframes bomb-pulse { from { transform: scale(1); } to { transform: scale(1.08); } }
 
-/* mode select */
+/* mode select: start-screen run configuration rows */
+.setup-panel { width: 100%; box-sizing: border-box; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 14px; background: rgba(255, 255, 255, 0.03); padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; margin: 10px 0 4px; }
+.sel-row { display: flex; align-items: center; gap: 12px; }
+.sel-row .touch-label { width: 86px; flex: none; text-align: left; }
+.sel-row .seg { flex: 1; }
+.sel-row .seg-btn { flex: 1; padding: 9px 4px; font-size: 11px; }
+.sprint-chip { color: #ffd34d; font-variant-numeric: tabular-nums; }
+
+
+/* missions */
+.mission-list { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; max-height: 52vh; overflow-y: auto; }
+.mission-row {
+  display: flex; align-items: center; gap: 12px; text-align: left;
+  padding: 10px 12px; border: 1px solid rgba(255, 255, 255, 0.10); border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.mission-row.done { border-color: rgba(125, 255, 154, 0.4); }
+.mission-info { flex: 1; }
+.mission-name { font-family: var(--font-d); font-size: 13px; letter-spacing: 1px; text-transform: uppercase; }
+.mission-desc { font-size: 12.5px; color: var(--dim); margin: 2px 0 6px; }
+.mission-bar { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.10); overflow: hidden; }
+.mission-bar i { display: block; height: 100%; background: #67e8f9; }
+.mission-row.done .mission-bar i { background: #7dff9a; }
+.mission-prog { font-family: var(--font-d); font-size: 12px; color: var(--dim); white-space: nowrap; }
+.mission-row.done .mission-prog { color: #7dff9a; }
+.mission-line { color: #7dff9a; font-size: 14px; margin: 4px 0 8px; line-height: 1.5; }
+
+/* hangar skin finishes */
+.skin-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-top: 12px; }
+.skin-label { font-family: var(--font-d); font-size: 11px; letter-spacing: 2px; color: var(--dim); text-transform: uppercase; margin-right: 2px; }
+.skin-chip {
+  font-family: var(--font-d); font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase;
+  color: var(--dim); background: transparent; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 6px; padding: 7px 10px;
+}
+.skin-chip.sel { background: rgba(255, 255, 255, 0.12); color: #eef2f7; }
+.skin-chip:disabled { opacity: 0.4; cursor: default; }
 
 /* touch steer toggle (mobile only) */
 .touch-row { align-items: center; justify-content: center; gap: 12px; margin: 2px 0 6px; }
@@ -356,7 +392,7 @@ body {
   background: transparent; border: 0; padding: 10px 18px; cursor: pointer;
   touch-action: manipulation;
 }
-.seg-btn.on { background: rgba(255, 255, 255, 0.12); color: #eef2f7; }
+.seg-btn.on { background: #e9eef5; color: #0b0e1a; font-weight: 700; }
 .btn-ghost {
   font-family: var(--font-d); font-size: 13px; font-weight: 700; letter-spacing: 3px;
   text-transform: uppercase;
@@ -497,4 +533,15 @@ button:disabled { opacity: 0.35; cursor: default; }
   .ship-list { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
   .ship-card { min-width: 0; }
   .ship-detail img { height: 96px; }
+}
+
+/* hangar armory: weapon evolution unlocks */
+.armory-list { margin-top: 16px; }
+.armory-title { font-family: var(--font-d); font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: var(--dim); margin-bottom: 8px; }
+
+/* narrow screens: selector rows stack - label on top, buttons full width */
+@media (max-width: 560px) {
+  .sel-row { flex-direction: column; align-items: stretch; gap: 6px; }
+  .sel-row .touch-label { width: auto; }
+  .sel-row .seg-btn { white-space: nowrap; letter-spacing: 1px; padding: 10px 2px; }
 }
