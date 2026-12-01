@@ -100,8 +100,11 @@ HANGAR
   5 ships: Vanguard (free), Dart 600, Bulwark 1200,
   Phantom 3000, Lance 1800.
   Each ship has different hull/speed/fire rate and its own bullet.
-  5 upgrade tracks, 5 levels each: hull, cannon damage,
+  5 upgrade tracks, 7 levels each: hull, cannon damage,
   fire rate, speed, bomb bay.
+  Enemy hulls and damage grow with every wave, so the stock
+  ship stops being enough around wave 9-10 - the Hangar is
+  how you keep up.
   Weapon evolution unlocks live here too (800 salvage each).
   Finishes (ship skins): Stock, Crimson 400, Gold 700, Void 1000.
   They also change the engine trail colour.

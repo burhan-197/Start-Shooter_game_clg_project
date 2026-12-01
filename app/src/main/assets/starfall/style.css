@@ -350,6 +350,8 @@ body {
 .sel-row .touch-label { width: 86px; flex: none; text-align: left; }
 .sel-row .seg { flex: 1; }
 .sel-row .seg-btn { flex: 1; padding: 9px 4px; font-size: 11px; }
+/* dropdown twin of each selector row - phones only (see media query) */
+.setup-select { display: none; flex: 1; box-sizing: border-box; background: #12182b; color: #e9eef5; border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 8px; padding: 11px 10px; font-family: var(--font-d); font-size: 13px; letter-spacing: 1px; }
 .sprint-chip { color: #ffd34d; font-variant-numeric: tabular-nums; }
 
 
@@ -539,9 +541,12 @@ button:disabled { opacity: 0.35; cursor: default; }
 .armory-list { margin-top: 16px; }
 .armory-title { font-family: var(--font-d); font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: var(--dim); margin-bottom: 8px; }
 
-/* narrow screens: selector rows stack - label on top, buttons full width */
+/* narrow screens: the run-setup options become dropdowns - the
+   button rows wrapped and crowded the phone menu */
 @media (max-width: 560px) {
   .sel-row { flex-direction: column; align-items: stretch; gap: 6px; }
   .sel-row .touch-label { width: auto; }
   .sel-row .seg-btn { white-space: nowrap; letter-spacing: 1px; padding: 10px 2px; }
+  .setup-panel .seg { display: none; }
+  .setup-panel .setup-select { display: block; width: 100%; }
 }
